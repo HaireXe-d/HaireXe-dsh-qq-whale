@@ -260,7 +260,7 @@ const linkPath = path.join(PROFILE_DIR, 'node_modules', PKG)
 fs.mkdirSync(path.dirname(linkPath), { recursive: true })
   // ⚠️ 2026-11-04 晚（代码审查 + 实测）：原来用 execFileSync('cmd', ['/c','mklink','/J', ...])
   //   参数是**用空格拼起来**交给 cmd 的，路径一带空格就被拆成多个参数 ✗
-  //   本机 HOME「ZhuanZ（无密码）」里就有空格 —— 必然踩。
+  //   本机 HOME 带空格 / 中文 / 全角括号时都会踩 —— 必然踩。
   //   改用 Node 原生 symlinkSync：Windows 上指定 'junction' 不需要管理员，
   //   而且完全不经过 cmd 的参数解析 ✓
   let linked = false
