@@ -1,3 +1,4 @@
+import { isIP } from 'node:net'
 /**
  * dsh-whale-core · 宿主侧入口
  *
@@ -199,11 +200,28 @@ function applyCore(ctx, DSH_HOME, log) {
       return false
     }
 
+    // DSH 0.2.3+ 删掉了 connection.requestRejection，改成 connection.admit。
+    // 这里按上游 1.1.0 的回环兼容模式兜底：只放行确认是回环、同源的请求。
+    function localConnectionRequest(req) {
+      const host = req.headers?.host
+      if (!isLoopbackReq(req) || !/^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(host)) return false
+      const peer = req.socket?.remoteAddress?.replace(/^::ffff:/i, '')
+      if (peer !== '::1' && !(isIP(peer ?? '') === 4 && peer.startsWith('127.'))) return false
+      if (req.headers['sec-fetch-site'] === 'cross-site') return false
+      const origin = req.headers.origin
+      if (origin === undefined) return true
+      return origin === new URL((req.socket.encrypted ? 'https://' : 'http://') + host).origin
+    }
+
     function rejected(req, res) {
       if (!isTrustedReq(req)) { json(res, 403, { ok: false, error: '不受信任的访问来源' }); return true }
       try {
         const conn = connectionService
-        if (!conn || typeof conn.requestRejection !== 'function') {
+        if (conn && typeof conn.requestRejection !== 'function') {
+          if (!localConnectionRequest(req)) { json(res, 403, { ok: false, error: '当前宿主仅允许回环访问' }); return true }
+          return false
+        }
+        if (!conn) {
           json(res, 503, { ok: false, error: '信任栅栏不可用，拒绝访问（fail-closed）' }); return true
         }
         const code = conn.requestRejection(req)
